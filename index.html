@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ADHAMBACK — مولّد الأكواد</title>
+<style>
+  :root{
+    --bg:#0B0F0E; --card:#121A18; --stroke:#1F2A26; --accent:#22C55E;
+    --text:#E5E7EB; --muted:#8B948F; --err:#F87171; --dim:#5B6560;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{
+    margin:0;background:radial-gradient(900px 500px at 50% -10%, #0F231B 0%, var(--bg) 60%);
+    color:var(--text);font-family:"Segoe UI",Tahoma,Arial,sans-serif;
+    min-height:100dvh;display:flex;justify-content:center;padding:24px 16px 48px;
+  }
+  .wrap{width:100%;max-width:560px}
+  .brand{font-size:30px;font-weight:800;letter-spacing:.16em;color:var(--accent);text-align:center;margin:8px 0 4px}
+  .tag{text-align:center;color:var(--muted);font-size:13px;margin-bottom:26px}
+  .card{background:var(--card);border:1px solid var(--stroke);border-radius:18px;padding:18px;margin-bottom:16px}
+  label{display:block;font-size:13px;color:var(--muted);margin:0 0 8px}
+  input,select{
+    width:100%;background:#0E1513;border:1px solid var(--stroke);border-radius:12px;
+    color:var(--text);padding:14px;font-size:16px;outline:none;font-family:inherit
+  }
+  input:focus,select:focus{border-color:var(--accent)}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.06em}
+  .row{display:flex;gap:12px}
+  .row>div{flex:1}
+  button{
+    width:100%;border:0;border-radius:14px;padding:15px;font-size:16px;font-weight:700;
+    background:var(--accent);color:#04120A;cursor:pointer;font-family:inherit
+  }
+  button:active{transform:translateY(1px)}
+  button:disabled{opacity:.55}
+  .ghost{background:transparent;border:1px solid var(--stroke);color:var(--text)}
+  .btnrow{display:flex;gap:10px;margin-top:12px}
+  .btnrow button{font-size:14px;padding:12px}
+  pre{
+    direction:ltr;text-align:left;background:#0A100E;border:1px solid var(--stroke);
+    border-radius:12px;padding:14px;max-height:300px;overflow:auto;margin:0;
+    font-size:14px;line-height:1.9;color:#B9F6CE
+  }
+  .hint{font-size:12px;color:var(--dim);margin-top:10px;line-height:1.7}
+  .err{color:var(--err)}
+  .ok{color:var(--accent)}
+  .hide{display:none}
+  .stat{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">ADHAMBACK</div>
+  <div class="tag">مولّد أكواد التفعيل — نسخة تعمل بدون إنترنت</div>
+
+  <div class="card" id="lock">
+    <label for="pw">كلمة المرور</label>
+    <input id="pw" type="password" placeholder="••••••••" autocomplete="current-password">
+    <div class="btnrow"><button id="loginBtn">دخول</button></div>
+    <div class="hint" id="pwMsg"></div>
+  </div>
+
+  <div id="panel" class="hide">
+    <div class="card">
+      <div class="row">
+        <div>
+          <label for="count">عدد الأكواد</label>
+          <input id="count" type="number" value="1" min="1" max="500" inputmode="numeric">
+        </div>
+        <div>
+          <label for="days">المدة (أيام)</label>
+          <input id="days" type="number" value="30" min="1" max="4095" inputmode="numeric">
+        </div>
+      </div>
+      <div class="btnrow"><button id="genBtn">توليد</button></div>
+      <div class="hint">
+        المدة بتبدأ من أول تفعيل على جهاز المستخدم — مش من يوم التوليد.<br>
+        البادئة ثابتة <b>ADHAM</b> لأنها مربوطة ببرنامج التشغيل.
+      </div>
+    </div>
+
+    <div class="card hide" id="outCard">
+      <div class="stat"><span id="outCount"></span><span id="outDays"></span></div>
+      <pre id="out"></pre>
+      <div class="btnrow">
+        <button class="ghost" id="copyBtn">نسخ الكل</button>
+        <button class="ghost" id="dlBtn">تنزيل ملف</button>
+      </div>
+      <div class="hint" id="copyMsg"></div>
+    </div>
+
+    <div class="card">
+      <label for="check">فحص كود</label>
+      <input id="check" class="mono" placeholder="ADHAM-XXXX-XXXX-XXXX-XXXX">
+      <div class="btnrow"><button class="ghost" id="checkBtn">فحص</button></div>
+      <div class="hint" id="checkMsg"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var PASS = "ADHAMBACK";
+  var PREFIX = "ADHAM";
+  var B32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+  var KX = [39,148,108,216,108,21,131,61,245,22,23,124,146,126,18,191,
+            95,191,67,49,112,14,218,70,93,233,9,29,81,221,99,205];
+
+  function secretBytes(){
+    var a = new Uint8Array(KX.length);
+    for (var i=0;i<KX.length;i++) a[i] = KX[i] ^ 0x5A;
+    return a;
+  }
+
+  var keyPromise = null;
+  function getKey(){
+    if(!keyPromise){
+      keyPromise = crypto.subtle.importKey(
+        "raw", secretBytes(), {name:"HMAC", hash:"SHA-256"}, false, ["sign"]
+      );
+    }
+    return keyPromise;
+  }
+
+  function b32encode(bytes){
+    var out = "", bits = 0, val = 0;
+    for (var i=0;i<bytes.length;i++){
+      val = (val << 8) | bytes[i];
+      bits += 8;
+      while (bits >= 5){
+        bits -= 5;
+        out += B32[(val >> bits) & 31];
+      }
+    }
+    if (bits > 0) out += B32[(val << (5-bits)) & 31];
+    return out;
+  }
+
+  function b32decode(str){
+    var out = [], bits = 0, val = 0;
+    for (var i=0;i<str.length;i++){
+      var v = B32.indexOf(str[i]);
+      if (v < 0) return null;
+      val = (val << 5) | v;
+      bits += 5;
+      if (bits >= 8){
+        bits -= 8;
+        out.push((val >> bits) & 255);
+      }
+    }
+    return out;
+  }
+
+  function canon(raw){
+    var up = (raw||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+    if (up.indexOf(PREFIX) === 0 && up.length > PREFIX.length) up = up.slice(PREFIX.length);
+    if (up.length !== 16) return up;
+    return PREFIX + "-" + up.slice(0,4) + "-" + up.slice(4,8) + "-" + up.slice(8,12) + "-" + up.slice(12,16);
+  }
+
+  function randSerial(){
+    var b = new Uint8Array(3);
+    crypto.getRandomValues(b);
+    return ((b[0]<<16) | (b[1]<<8) | b[2]) & 0xFFFFFF;
+  }
+
+  async function makeCode(days, serial){
+    var v = (1 * Math.pow(2,36)) + ((days & 0xFFF) * Math.pow(2,24)) + (serial & 0xFFFFFF);
+    var payload = new Uint8Array(5);
+    payload[0] = Math.floor(v / Math.pow(2,32)) & 0xFF;
+    payload[1] = (v >>> 24) & 0xFF;
+    payload[2] = (v >>> 16) & 0xFF;
+    payload[3] = (v >>> 8) & 0xFF;
+    payload[4] = v & 0xFF;
+    var mac = new Uint8Array(await crypto.subtle.sign("HMAC", await getKey(), payload)).slice(0,5);
+    var all = new Uint8Array(10);
+    all.set(payload,0); all.set(mac,5);
+    var s = b32encode(all);
+    return PREFIX + "-" + s.slice(0,4) + "-" + s.slice(4,8) + "-" + s.slice(8,12) + "-" + s.slice(12,16);
+  }
+
+  async function verify(raw, expectDays){
+    var s = canon(raw).replace(/-/g,"");
+    if (s.indexOf(PREFIX) === 0) s = s.slice(PREFIX.length);
+    if (s.length !== 16) return {ok:false, why:"طول الكود غلط"};
+    var bytes = b32decode(s);
+    if (!bytes || bytes.length < 10) return {ok:false, why:"حروف غير صحيحة"};
+    var payload = new Uint8Array(bytes.slice(0,5));
+    var mac = new Uint8Array(bytes.slice(5,10));
+    var calc = new Uint8Array(await crypto.subtle.sign("HMAC", await getKey(), payload)).slice(0,5);
+    var diff = 0;
+    for (var i=0;i<5;i++) diff |= (calc[i] ^ mac[i]);
+    if (diff !== 0) return {ok:false, why:"توقيع غير صحيح (كود مش من عندنا)"};
+    var v = (payload[0]*Math.pow(2,32)) + (payload[1]*Math.pow(2,24)) + (payload[2]*Math.pow(2,16)) + (payload[3]*Math.pow(2,8)) + payload[4];
+    var ver = Math.floor(v / Math.pow(2,36)) & 0xF;
+    var days = Math.floor(v / Math.pow(2,24)) & 0xFFF;
+    var serial = v % Math.pow(2,24);
+    if (ver !== 1) return {ok:false, why:"نسخة كود غير مدعومة"};
+    if (expectDays && days !== expectDays) return {ok:false, why:"المدة مختلفة عن المتوقع"};
+    return {ok:true, days:days, serial:serial};
+  }
+
+  var $ = function(id){ return document.getElementById(id); };
+  var state = { codes: [], days: 0 };
+
+  $("loginBtn").addEventListener("click", function(){
+    if ($("pw").value === PASS){
+      $("lock").classList.add("hide");
+      $("panel").classList.remove("hide");
+    } else {
+      $("pwMsg").className = "hint err";
+      $("pwMsg").textContent = "كلمة المرور غلط";
+    }
+  });
+  $("pw").addEventListener("keydown", function(e){ if (e.key === "Enter") $("loginBtn").click(); });
+
+  $("genBtn").addEventListener("click", async function(){
+    var n = Math.max(1, Math.min(500, parseInt($("count").value || "1", 10)));
+    var d = Math.max(1, Math.min(4095, parseInt($("days").value || "30", 10)));
+    $("genBtn").disabled = true;
+    $("genBtn").textContent = "جاري التوليد…";
+    var seen = {}, list = [];
+    for (var i=0;i<n;i++){
+      var code, serial, guard = 0;
+      do { serial = randSerial(); guard++; } while (seen[serial] && guard < 50);
+      seen[serial] = true;
+      code = await makeCode(d, serial);
+      list.push(code);
+    }
+    state.codes = list;
+    state.days = d;
+    $("out").textContent = list.join("\n");
+    $("outCount").textContent = list.length + " كود";
+    $("outDays").textContent = d + " يوم من أول تفعيل";
+    $("outCard").classList.remove("hide");
+    $("copyMsg").textContent = "";
+    $("genBtn").disabled = false;
+    $("genBtn").textContent = "توليد";
+  });
+
+  $("copyBtn").addEventListener("click", async function(){
+    var txt = state.codes.join("\n");
+    try{
+      await navigator.clipboard.writeText(txt);
+      $("copyMsg").className = "hint ok";
+      $("copyMsg").textContent = "تم النسخ";
+    }catch(e){
+      $("copyMsg").className = "hint err";
+      $("copyMsg").textContent = "النسخ مش متاح — خد الكود من الصندوق فوق";
+    }
+  });
+
+  $("dlBtn").addEventListener("click", function(){
+    var txt = state.codes.join("\n") + "\n";
+    var blob = new Blob([txt], {type:"text/plain;charset=utf-8"});
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "adhamback-codes-" + state.days + "d.txt";
+    a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 3000);
+  });
+
+  $("checkBtn").addEventListener("click", async function(){
+    var r = await verify($("check").value);
+    if (r.ok){
+      $("checkMsg").className = "hint ok";
+      $("checkMsg").textContent = "كود صالح — المدة " + r.days + " يوم — رقم " + r.serial;
+    } else {
+      $("checkMsg").className = "hint err";
+      $("checkMsg").textContent = r.why;
+    }
+  });
+  $("check").addEventListener("keydown", function(e){ if (e.key === "Enter") $("checkBtn").click(); });
+})();
+</script>
+</body>
+</html>
